@@ -3,7 +3,7 @@
  * Plugin Name: Kap Shortlink
  * Description: A powerful shortlink management plugin with tracking, SEO control, and link management features.
  * Version: 1.0.0
- * Author: Kap Amungkas
+ * Author: kapamungkas
  * Text Domain: kap-shortlink
  */
 
