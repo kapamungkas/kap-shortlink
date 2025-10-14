@@ -162,11 +162,11 @@ class Kap_Shortlink_Core {
         // Total shortlinks
         $total_shortlinks = $wpdb->get_var("SELECT COUNT(*) FROM $shortlinks_table WHERE status = 1");
         
-        // Total clicks
-        $total_clicks = $wpdb->get_var("SELECT COUNT(*) FROM $clicks_table");
+        // Total clicks - count all click records
+        $total_clicks = $wpdb->get_var("SELECT COUNT(*) FROM $clicks_table WHERE shortlink_id IN (SELECT id FROM $shortlinks_table WHERE status = 1)");
         
-        // Total unique clicks
-        $total_unique_clicks = $wpdb->get_var("SELECT COUNT(DISTINCT ip_address) FROM $clicks_table");
+        // Total unique clicks - count unique IP addresses
+        $total_unique_clicks = $wpdb->get_var("SELECT COUNT(DISTINCT ip_address) FROM $clicks_table WHERE shortlink_id IN (SELECT id FROM $shortlinks_table WHERE status = 1)");
         
         return array(
             'total_shortlinks' => intval($total_shortlinks),

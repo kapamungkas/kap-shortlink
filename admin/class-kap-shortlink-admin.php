@@ -33,12 +33,17 @@ class Kap_Shortlink_Admin {
         // Handle form submissions
         add_action('admin_post_save_shortlink', array($this, 'save_shortlink'));
         add_action('admin_post_delete_shortlink', array($this, 'delete_shortlink'));
+        add_action('admin_post_reset_shortlink_clicks', array($this, 'reset_shortlink_clicks'));
+        add_action('admin_post_reset_all_clicks', array($this, 'reset_all_clicks'));
         add_action('admin_post_save_group', array($this, 'save_group'));
         add_action('admin_post_delete_group', array($this, 'delete_group'));
         
         // AJAX handlers
         add_action('wp_ajax_check_slug', array($this, 'ajax_check_slug'));
         add_action('wp_ajax_health_check', array($this, 'ajax_health_check'));
+        add_action('wp_ajax_get_click_stats', array($this, 'ajax_get_click_stats'));
+        add_action('wp_ajax_get_click_data', array($this, 'ajax_get_click_data'));
+        add_action('wp_ajax_export_click_data', array($this, 'ajax_export_click_data'));
     }
     
     /**
@@ -122,6 +127,9 @@ class Kap_Shortlink_Admin {
                 case 'add':
                 case 'edit':
                     $this->edit_page();
+                    return;
+                case 'analytics':
+                    $this->analytics_page();
                     return;
             }
         }
@@ -245,11 +253,23 @@ class Kap_Shortlink_Admin {
             $groups = array();
         }
         
+        // Handle success messages
+        $message = isset($_GET['message']) ? sanitize_text_field($_GET['message']) : '';
+        $notice = '';
+        
+        if ($message === 'clicks_reset') {
+            $notice = '<div class="notice notice-success is-dismissible"><p>' . __('Clicks for the shortlink have been reset successfully.', 'kap-shortlink') . '</p></div>';
+        } elseif ($message === 'all_clicks_reset') {
+            $notice = '<div class="notice notice-success is-dismissible"><p>' . __('All clicks for all shortlinks have been reset successfully.', 'kap-shortlink') . '</p></div>';
+        }
+        
         ?>
         <div class="wrap">
             <h1><?php _e('Shortlinks', 'kap-shortlink'); ?>
                 <a href="<?php echo admin_url('admin.php?page=kap-shortlink&action=add'); ?>" class="page-title-action"><?php _e('Add New', 'kap-shortlink'); ?></a>
             </h1>
+            
+            <?php echo $notice; ?>
             
             <!-- Stats Summary -->
             <div class="stats-summary">
@@ -351,6 +371,8 @@ class Kap_Shortlink_Admin {
                                     <td><?php echo date('Y-m-d H:i', strtotime($shortlink->created_at)); ?></td>
                                     <td>
                                         <a href="<?php echo admin_url('admin.php?page=kap-shortlink&action=edit&id=' . $shortlink->id); ?>" class="button button-small"><?php _e('Edit', 'kap-shortlink'); ?></a>
+                                        <a href="<?php echo admin_url('admin.php?page=kap-shortlink&action=analytics&id=' . $shortlink->id); ?>" class="button button-small button-secondary"><?php _e('Analytics', 'kap-shortlink'); ?></a>
+                                        <a href="<?php echo wp_nonce_url(admin_url('admin-post.php?action=reset_shortlink_clicks&id=' . $shortlink->id), 'reset_shortlink_clicks_' . $shortlink->id); ?>" class="button button-small button-reset" onclick="return confirm('<?php _e('Are you sure you want to reset clicks for this shortlink?', 'kap-shortlink'); ?>');"><?php _e('Reset Clicks', 'kap-shortlink'); ?></a>
                                         <a href="<?php echo wp_nonce_url(admin_url('admin-post.php?action=delete_shortlink&id=' . $shortlink->id), 'delete_shortlink_' . $shortlink->id); ?>" class="button button-small button-delete" onclick="return confirm('<?php _e('Are you sure you want to delete this shortlink?', 'kap-shortlink'); ?>');"><?php _e('Delete', 'kap-shortlink'); ?></a>
                                     </td>
                                 </tr>
@@ -382,6 +404,9 @@ class Kap_Shortlink_Admin {
                 </table>
                 
                 <?php if ($shortlinks_table_exists): ?>
+                    <div class="reset-all-container" style="margin-top: 15px;">
+                        <a href="<?php echo wp_nonce_url(admin_url('admin-post.php?action=reset_all_clicks'), 'reset_all_clicks'); ?>" class="button button-secondary" onclick="return confirm('<?php _e('Are you sure you want to reset all clicks for all shortlinks?', 'kap-shortlink'); ?>');"><?php _e('Reset All Clicks', 'kap-shortlink'); ?></a>
+                    </div>
                     <?php submit_button(__('Delete Selected', 'kap-shortlink'), 'delete', 'submit', false); ?>
                 <?php endif; ?>
             </form>
@@ -789,6 +814,92 @@ class Kap_Shortlink_Admin {
     }
     
     /**
+     * Reset clicks for a specific shortlink
+     */
+    public function reset_shortlink_clicks() {
+        $id = isset($_GET['id']) ? intval($_GET['id']) : 0;
+        
+        // Verify nonce
+        if (!wp_verify_nonce($_GET['_wpnonce'], 'reset_shortlink_clicks_' . $id)) {
+            wp_die(__('Security check failed.', 'kap-shortlink'));
+        }
+        
+        // Check permissions
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have permission to reset clicks.', 'kap-shortlink'));
+        }
+        
+        global $wpdb;
+        
+        $table_name = $wpdb->prefix . 'kap_shortlinks';
+        $clicks_table = $wpdb->prefix . 'kap_clicks';
+        
+        // Check if shortlink exists
+        $shortlink = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table_name WHERE id = %d", $id));
+        
+        if (!$shortlink) {
+            wp_die(__('Shortlink not found.', 'kap-shortlink'));
+        }
+        
+        // Reset the click count to 0
+        $wpdb->update(
+            $table_name,
+            array('click_count' => 0),
+            array('id' => $id),
+            array('%d'),
+            array('%d')
+        );
+        
+        // Delete associated clicks from the clicks table
+        $wpdb->delete(
+            $clicks_table,
+            array('shortlink_id' => $id),
+            array('%d')
+        );
+        
+        // Redirect back to admin page with success message
+        $redirect_url = admin_url('admin.php?page=kap-shortlink');
+        wp_redirect(add_query_arg(array('message' => 'clicks_reset'), $redirect_url));
+        exit;
+    }
+    
+    /**
+     * Reset clicks for all shortlinks
+     */
+    public function reset_all_clicks() {
+        // Verify nonce
+        if (!wp_verify_nonce($_POST['_wpnonce'], 'reset_all_clicks')) {
+            wp_die(__('Security check failed.', 'kap-shortlink'));
+        }
+        
+        // Check permissions
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have permission to reset clicks.', 'kap-shortlink'));
+        }
+        
+        global $wpdb;
+        
+        $table_name = $wpdb->prefix . 'kap_shortlinks';
+        $clicks_table = $wpdb->prefix . 'kap_clicks';
+        
+        // Reset all click counts to 0
+        $wpdb->update(
+            $table_name,
+            array('click_count' => 0),
+            array(), // Empty where clause to update all records
+            array('%d')
+        );
+        
+        // Delete all records from the clicks table
+        $wpdb->query("DELETE FROM $clicks_table");
+        
+        // Redirect back to admin page with success message
+        $redirect_url = admin_url('admin.php?page=kap-shortlink');
+        wp_redirect(add_query_arg(array('message' => 'all_clicks_reset'), $redirect_url));
+        exit;
+    }
+    
+    /**
      * Delete shortlink by ID
      */
     private function delete_shortlink_by_id($id) {
@@ -984,5 +1095,657 @@ class Kap_Shortlink_Admin {
         wp_send_json($results);
         
         wp_die();
+    }
+    
+    /**
+     * AJAX handler for getting click stats
+     */
+    public function ajax_get_click_stats() {
+        // Verify nonce
+        if (!wp_verify_nonce($_POST['nonce'], 'kap_shortlink_nonce')) {
+            wp_die(__('Security check failed.', 'kap-shortlink'));
+        }
+        
+        // Check permissions
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have permission to view click stats.', 'kap-shortlink'));
+        }
+        
+        $shortlink_id = isset($_POST['shortlink_id']) ? intval($_POST['shortlink_id']) : 0;
+        
+        global $wpdb;
+        $clicks_table = $wpdb->prefix . 'kap_clicks';
+        
+        // Get click statistics
+        $total_clicks = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(*) FROM $clicks_table WHERE shortlink_id = %d",
+            $shortlink_id
+        ));
+        
+        $unique_clicks = $wpdb->get_var($wpdb->prepare(
+            "SELECT COUNT(DISTINCT ip_address) FROM $clicks_table WHERE shortlink_id = %d",
+            $shortlink_id
+        ));
+        
+        // Get platform distribution
+        $platform_stats = $wpdb->get_results($wpdb->prepare(
+            "SELECT platform, COUNT(*) as count FROM $clicks_table WHERE shortlink_id = %d GROUP BY platform",
+            $shortlink_id
+        ));
+        
+        // Get browser distribution
+        $browser_stats = $wpdb->get_results($wpdb->prepare(
+            "SELECT browser, COUNT(*) as count FROM $clicks_table WHERE shortlink_id = %d GROUP BY browser",
+            $shortlink_id
+        ));
+        
+        // Get OS distribution
+        $os_stats = $wpdb->get_results($wpdb->prepare(
+            "SELECT os, COUNT(*) as count FROM $clicks_table WHERE shortlink_id = %d GROUP BY os",
+            $shortlink_id
+        ));
+        
+        // Get referrer distribution
+        $referrer_stats = $wpdb->get_results($wpdb->prepare(
+            "SELECT referrer, COUNT(*) as count FROM $clicks_table WHERE shortlink_id = %d GROUP BY referrer",
+            $shortlink_id
+        ));
+        
+        // Get country distribution
+        $country_stats = $wpdb->get_results($wpdb->prepare(
+            "SELECT country_name, COUNT(*) as count FROM $clicks_table WHERE shortlink_id = %d AND country_name IS NOT NULL GROUP BY country_name",
+            $shortlink_id
+        ));
+        
+        wp_send_json(array(
+            'total_clicks' => intval($total_clicks),
+            'unique_clicks' => intval($unique_clicks),
+            'platform_stats' => $platform_stats,
+            'browser_stats' => $browser_stats,
+            'os_stats' => $os_stats,
+            'referrer_stats' => $referrer_stats,
+            'country_stats' => $country_stats
+        ));
+        
+        wp_die();
+    }
+    
+    /**
+     * AJAX handler for getting click data
+     */
+    public function ajax_get_click_data() {
+        // Verify nonce
+        if (!wp_verify_nonce($_POST['nonce'], 'kap_shortlink_nonce')) {
+            wp_die(__('Security check failed.', 'kap-shortlink'));
+        }
+        
+        // Check permissions
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have permission to view click data.', 'kap-shortlink'));
+        }
+        
+        $shortlink_id = isset($_POST['shortlink_id']) ? intval($_POST['shortlink_id']) : 0;
+        $start_date = isset($_POST['start_date']) ? sanitize_text_field($_POST['start_date']) : '';
+        $end_date = isset($_POST['end_date']) ? sanitize_text_field($_POST['end_date']) : '';
+        
+        global $wpdb;
+        $clicks_table = $wpdb->prefix . 'kap_clicks';
+        
+        // Build query with filters
+        $query = "SELECT * FROM $clicks_table WHERE shortlink_id = %d";
+        $params = array($shortlink_id);
+        
+        if (!empty($start_date)) {
+            $query .= " AND clicked_at >= %s";
+            $params[] = $start_date;
+        }
+        
+        if (!empty($end_date)) {
+            $query .= " AND clicked_at <= %s";
+            $params[] = $end_date;
+        }
+        
+        $query .= " ORDER BY clicked_at DESC";
+        
+        // Add pagination
+        $page = isset($_POST['page']) ? max(1, intval($_POST['page'])) : 1;
+        $per_page = 50; // Show 50 records per page
+        $offset = ($page - 1) * $per_page;
+        
+        $query .= " LIMIT %d OFFSET %d";
+        $params[] = $per_page;
+        $params[] = $offset;
+        
+        // Prepare the query
+        $prepared_query = $wpdb->prepare($query, $params);
+        $click_data = $wpdb->get_results($prepared_query);
+        
+        // Get total count for pagination
+        $count_query = "SELECT COUNT(*) FROM $clicks_table WHERE shortlink_id = %d";
+        $count_params = array($shortlink_id);
+        
+        if (!empty($start_date)) {
+            $count_query .= " AND clicked_at >= %s";
+            $count_params[] = $start_date;
+        }
+        
+        if (!empty($end_date)) {
+            $count_query .= " AND clicked_at <= %s";
+            $count_params[] = $end_date;
+        }
+        
+        $total_count = $wpdb->get_var($wpdb->prepare($count_query, $count_params));
+        
+        wp_send_json(array(
+            'click_data' => $click_data,
+            'total_count' => intval($total_count),
+            'total_pages' => ceil(intval($total_count) / $per_page),
+            'current_page' => $page
+        ));
+        
+        wp_die();
+    }
+    
+    /**
+     * Analytics page for a specific shortlink
+     */
+    public function analytics_page() {
+        global $wpdb;
+        
+        $shortlink_id = isset($_GET['id']) ? intval($_GET['id']) : 0;
+        
+        if (!$shortlink_id) {
+            wp_die(__('Shortlink ID is required.', 'kap-shortlink'));
+        }
+        
+        $table_name = $wpdb->prefix . 'kap_shortlinks';
+        $clicks_table = $wpdb->prefix . 'kap_clicks';
+        
+        // Check if tables exist before querying
+        $shortlinks_table_exists = $wpdb->get_var("SHOW TABLES LIKE '$table_name'") === $table_name;
+        $clicks_table_exists = $wpdb->get_var("SHOW TABLES LIKE '$clicks_table'") === $clicks_table;
+        
+        if (!$shortlinks_table_exists) {
+            wp_die(__('Shortlinks table does not exist.', 'kap-shortlink'));
+        }
+        
+        $shortlink = $wpdb->get_row($wpdb->prepare("SELECT * FROM $table_name WHERE id = %d", $shortlink_id));
+        
+        if (!$shortlink) {
+            wp_die(__('Shortlink not found.', 'kap-shortlink'));
+        }
+        
+        // Get click statistics
+        $total_clicks = 0;
+        $unique_clicks = 0;
+        
+        if ($clicks_table_exists) {
+            $total_clicks = $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(*) FROM $clicks_table WHERE shortlink_id = %d",
+                $shortlink_id
+            ));
+            
+            $unique_clicks = $wpdb->get_var($wpdb->prepare(
+                "SELECT COUNT(DISTINCT ip_address) FROM $clicks_table WHERE shortlink_id = %d",
+                $shortlink_id
+            ));
+        }
+        
+        ?>
+        <div class="wrap">
+            <h1><?php _e('Analytics for Shortlink:', 'kap-shortlink'); ?> <?php echo esc_html($shortlink->slug); ?></h1>
+            <p><a href="<?php echo admin_url('admin.php?page=kap-shortlink'); ?>" class="button"><?php _e('Back to Shortlinks', 'kap-shortlink'); ?></a></p>
+            
+            <!-- Stats Summary -->
+            <div class="stats-summary">
+                <div class="stats-box">
+                    <h3><?php echo $wpdb->get_var("SELECT COUNT(*) FROM $table_name WHERE status = 1"); ?></h3>
+                    <p><?php _e('Total Shortlinks', 'kap-shortlink'); ?></p>
+                </div>
+                <div class="stats-box">
+                    <h3><?php echo $total_clicks; ?></h3>
+                    <p><?php _e('Total Clicks', 'kap-shortlink'); ?></p>
+                </div>
+                <div class="stats-box">
+                    <h3><?php echo $unique_clicks; ?></h3>
+                    <p><?php _e('Unique Clicks', 'kap-shortlink'); ?></p>
+                </div>
+                <div class="stats-box">
+                    <h3><?php echo esc_url($shortlink->target_url); ?></h3>
+                    <p><?php _e('Target URL', 'kap-shortlink'); ?></p>
+                </div>
+            </div>
+            
+            <!-- Filters -->
+            <div class="analytics-filters">
+                <h2><?php _e('Filters', 'kap-shortlink'); ?></h2>
+                <form id="analytics-filters-form">
+                    <table class="form-table">
+                        <tr>
+                            <th scope="row"><?php _e('Date Range', 'kap-shortlink'); ?></th>
+                            <td>
+                                <input type="date" id="start_date" name="start_date" />
+                                <input type="date" id="end_date" name="end_date" />
+                            </td>
+                        </tr>
+                    </table>
+                    <p class="submit">
+                        <input type="button" id="apply-filters" class="button button-primary" value="<?php _e('Apply Filters', 'kap-shortlink'); ?>" />
+                        <input type="button" id="export-data" class="button button-secondary" value="<?php _e('Export Data', 'kap-shortlink'); ?>" />
+                    </p>
+                </form>
+            </div>
+            
+            <!-- Charts Section -->
+            <div class="analytics-charts">
+                <h2><?php _e('Click Distribution', 'kap-shortlink'); ?></h2>
+                <div class="chart-container">
+                    <div id="platform-chart" style="width: 100%; height: 400px;"></div>
+                </div>
+                <div class="chart-container">
+                    <div id="browser-chart" style="width: 100%; height: 400px;"></div>
+                </div>
+                <div class="chart-container">
+                    <div id="os-chart" style="width: 100%; height: 400px;"></div>
+                </div>
+            </div>
+            
+            <!-- Clicks Log -->
+            <div class="clicks-log">
+                <h2><?php _e('Clicks Log', 'kap-shortlink'); ?></h2>
+                <div id="clicks-table-container">
+                    <table class="wp-list-table widefat fixed striped" id="clicks-table">
+                        <thead>
+                            <tr>
+                                <th><?php _e('Time', 'kap-shortlink'); ?></th>
+                                <th><?php _e('IP Address', 'kap-shortlink'); ?></th>
+                                <th><?php _e('Referrer', 'kap-shortlink'); ?></th>
+                                <th><?php _e('Platform', 'kap-shortlink'); ?></th>
+                                <th><?php _e('OS', 'kap-shortlink'); ?></th>
+                                <th><?php _e('Browser', 'kap-shortlink'); ?></th>
+                                <th><?php _e('UTM Source', 'kap-shortlink'); ?></th>
+                            </tr>
+                        </thead>
+                        <tbody id="clicks-table-body">
+                            <tr>
+                                <td colspan="7"><?php _e('Loading data...', 'kap-shortlink'); ?></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div id="pagination-container" style="text-align: center; margin-top: 20px;"></div>
+                </div>
+            </div>
+        </div>
+        
+        <script type="text/javascript">
+            jQuery(document).ready(function($) {
+                console.log('Document is ready'); // Debug log
+                console.log('Shortlink ID:', <?php echo $shortlink_id; ?>); // Debug log
+                console.log('Nonce:', kapShortlink.nonce); // Debug log
+                
+                var shortlinkId = <?php echo $shortlink_id; ?>;
+                var nonce = kapShortlink.nonce;
+                
+                // Load Google Charts library and then load initial data
+                loadGoogleCharts(function() {
+                    console.log('Google Charts loaded'); // Debug log
+                    // Load initial data after charts are loaded
+                    loadAnalyticsData();
+                });
+                
+                // Apply filters
+                $('#apply-filters').click(function() {
+                    loadAnalyticsData();
+                });
+                
+                // Export data
+                $('#export-data').click(function() {
+                    exportClickData();
+                });
+                
+                function loadAnalyticsData() {
+                    console.log('Loading analytics data'); // Debug log
+                    // Get filter values
+                    var startDate = $('#start_date').val();
+                    var endDate = $('#end_date').val();
+                    
+                    console.log('Filter values:', {startDate, endDate}); // Debug log
+                    
+                    // Load click stats with date range filters only
+                    console.log('Making AJAX request for click stats...'); // Debug log
+                    $.post(kapShortlink.ajax_url, {
+                        action: 'get_click_stats',
+                        shortlink_id: shortlinkId,
+                        start_date: startDate,
+                        end_date: endDate,
+                        nonce: nonce
+                    }, function(response) {
+                        console.log('AJAX response received:', response); // Debug log
+                        // The response is not wrapped in a success property, so treat the entire response as the data
+                        if (response && typeof response === 'object') {
+                            // Update charts with response data
+                            console.log('Drawing charts with data:', response); // Debug log
+                            drawCharts(response);
+                        } else {
+                            console.error('Invalid response format:', response); // Debug log
+                            // Try to draw charts with empty data to show "No Data" message
+                            drawCharts({
+                                total_clicks: 0,
+                                unique_clicks: 0,
+                                platform_stats: [],
+                                browser_stats: [],
+                                os_stats: [],
+                                referrer_stats: [],
+                                country_stats: []
+                            });
+                        }
+                    }).fail(function(xhr, status, error) {
+                        console.error('AJAX request failed:', error); // Debug log
+                        console.log('XHR:', xhr);
+                        console.log('Status:', status);
+                        console.log('Response text:', xhr.responseText); // Debug log
+                        // Try to draw charts with empty data to show "No Data" message
+                        drawCharts({
+                            total_clicks: 0,
+                            unique_clicks: 0,
+                            platform_stats: [],
+                            browser_stats: [],
+                            os_stats: [],
+                            referrer_stats: [],
+                            country_stats: []
+                        });
+                    });
+                    
+                    // Load click data
+                    loadClickData(1); // Load first page
+                }
+                
+                function loadGoogleCharts(callback) {
+                    // Load Google Charts library
+                    $.getScript('https://www.gstatic.com/charts/loader.js', function() {
+                        console.log('Google Charts library loaded'); // Debug log
+                        google.charts.load('current', {'packages':['corechart', 'geochart']});
+                        google.charts.setOnLoadCallback(callback);
+                    }).fail(function() {
+                        console.error('Failed to load Google Charts library'); // Debug log
+                    });
+                }
+                
+                function loadClickData(page) {
+                    // Get filter values
+                    var startDate = $('#start_date').val();
+                    var endDate = $('#end_date').val();
+                    
+                    $.post(kapShortlink.ajax_url, {
+                        action: 'get_click_data',
+                        shortlink_id: shortlinkId,
+                        start_date: startDate,
+                        end_date: endDate,
+                        page: page,
+                        nonce: nonce
+                    }, function(response) {
+                        // The response from WordPress AJAX is not wrapped in a success property
+                        // Check if the response has the expected data structure
+                        if (response && response.click_data !== undefined) {
+                            // Update clicks table
+                            updateClicksTable(response.click_data);
+                            
+                            // Update pagination
+                            updatePagination(response.current_page, response.total_pages);
+                        } else {
+                            // Handle error case
+                            console.error('Invalid response format:', response);
+                            var tbody = $('#clicks-table-body');
+                            tbody.empty();
+                            tbody.append('<tr><td colspan="7">Error loading click data.</td></tr>');
+                        }
+                    }).fail(function(xhr, status, error) {
+                        console.error('AJAX request failed:', error);
+                        console.log('XHR:', xhr);
+                        console.log('Status:', status);
+                        console.log('Response text:', xhr.responseText);
+                        var tbody = $('#clicks-table-body');
+                        tbody.empty();
+                        tbody.append('<tr><td colspan="7">Error loading click data.</td></tr>');
+                    });
+                }
+                
+                function updateClicksTable(clickData) {
+                    var tbody = $('#clicks-table-body');
+                    tbody.empty();
+                    
+                    if (clickData.length > 0) {
+                        $.each(clickData, function(index, click) {
+                            var row = '<tr>' +
+                                '<td>' + click.clicked_at + '</td>' +
+                                '<td>' + click.ip_address + '</td>' +
+                                '<td>' + (click.referrer || 'Direct') + '</td>' +
+                                '<td>' + (click.platform || 'Unknown') + '</td>' +
+                                '<td>' + (click.os || 'Unknown') + '</td>' +
+                                '<td>' + (click.browser || 'Unknown') + '</td>' +
+                                '<td>' + (click.utm_source || 'None') + '</td>' +
+                                '</tr>';
+                            tbody.append(row);
+                        });
+                    } else {
+                        tbody.append('<tr><td colspan="7"><?php _e('No click data found.', 'kap-shortlink'); ?></td></tr>');
+                    }
+                }
+                
+                function updatePagination(currentPage, totalPages) {
+                    var container = $('#pagination-container');
+                    container.empty();
+                    
+                    if (totalPages <= 1) {
+                        return; // No pagination needed
+                    }
+                    
+                    var pagination = '<div class="tablenav"><div class="tablenav-pages">';
+                    
+                    // Previous button
+                    if (currentPage > 1) {
+                        pagination += '<a class="prev-page button" href="#" data-page="' + (currentPage - 1) + '"><?php _e('Previous', 'kap-shortlink'); ?></a> ';
+                    }
+                    
+                    // Page numbers
+                    pagination += '<span class="paging-input">';
+                    pagination += '<span class="total-pages"><?php _e('Page', 'kap-shortlink'); ?> ' + currentPage + ' <?php _e('of', 'kap-shortlink'); ?> ' + totalPages + '</span>';
+                    pagination += '</span> ';
+                    
+                    // Next button
+                    if (currentPage < totalPages) {
+                        pagination += '<a class="next-page button" href="#" data-page="' + (currentPage + 1) + '"><?php _e('Next', 'kap-shortlink'); ?></a>';
+                    }
+                    
+                    pagination += '</div></div>';
+                    
+                    container.html(pagination);
+                    
+                    // Bind pagination events
+                    container.find('.prev-page, .next-page').click(function(e) {
+                        e.preventDefault();
+                        var page = $(this).data('page');
+                        loadClickData(page);
+                    });
+                }
+                
+                function drawCharts(data) {
+                    console.log('Drawing charts with data:', data); // Debug log
+                    
+                    // Wait a bit for the Google Charts library to fully load
+                    setTimeout(function() {
+                        // Platform chart
+                        var platformData = new google.visualization.DataTable();
+                        platformData.addColumn('string', 'Platform');
+                        platformData.addColumn('number', 'Clicks');
+                        
+                        if (data.platform_stats && data.platform_stats.length > 0) {
+                            $.each(data.platform_stats, function(index, stat) {
+                                console.log('Platform stat:', stat); // Debug log
+                                platformData.addRow([stat.platform || 'Unknown', parseInt(stat.count)]);
+                            });
+                        } else {
+                            platformData.addRow(['No Data', 0]);
+                        }
+                        
+                        try {
+                            var platformChart = new google.visualization.PieChart(document.getElementById('platform-chart'));
+                            platformChart.draw(platformData, {
+                                title: 'Clicks by Platform',
+                                width: '100%',
+                                height: 400,
+                                pieHole: 0.4 // Make it a donut chart
+                            });
+                        } catch (e) {
+                            console.error('Error drawing platform chart:', e);
+                            document.getElementById('platform-chart').innerHTML = '<p>Error: ' + e.message + '</p>';
+                        }
+                        
+                        // Browser chart
+                        var browserData = new google.visualization.DataTable();
+                        browserData.addColumn('string', 'Browser');
+                        browserData.addColumn('number', 'Clicks');
+                        
+                        if (data.browser_stats && data.browser_stats.length > 0) {
+                            $.each(data.browser_stats, function(index, stat) {
+                                console.log('Browser stat:', stat); // Debug log
+                                browserData.addRow([stat.browser || 'Unknown', parseInt(stat.count)]);
+                            });
+                        } else {
+                            browserData.addRow(['No Data', 0]);
+                        }
+                        
+                        try {
+                            var browserChart = new google.visualization.PieChart(document.getElementById('browser-chart'));
+                            browserChart.draw(browserData, {
+                                title: 'Clicks by Browser',
+                                width: '100%',
+                                height: 400,
+                                pieHole: 0.4 // Make it a donut chart
+                            });
+                        } catch (e) {
+                            console.error('Error drawing browser chart:', e);
+                            document.getElementById('browser-chart').innerHTML = '<p>Error: ' + e.message + '</p>';
+                        }
+                        
+                        // OS chart
+                        var osData = new google.visualization.DataTable();
+                        osData.addColumn('string', 'OS');
+                        osData.addColumn('number', 'Clicks');
+                        
+                        if (data.os_stats && data.os_stats.length > 0) {
+                            $.each(data.os_stats, function(index, stat) {
+                                console.log('OS stat:', stat); // Debug log
+                                osData.addRow([stat.os || 'Unknown', parseInt(stat.count)]);
+                            });
+                        } else {
+                            osData.addRow(['No Data', 0]);
+                        }
+                        
+                        try {
+                            var osChart = new google.visualization.PieChart(document.getElementById('os-chart'));
+                            osChart.draw(osData, {
+                                title: 'Clicks by Operating System',
+                                width: '100%',
+                                height: 400,
+                                pieHole: 0.4 // Make it a donut chart
+                            });
+                        } catch (e) {
+                            console.error('Error drawing OS chart:', e);
+                            document.getElementById('os-chart').innerHTML = '<p>Error: ' + e.message + '</p>';
+                        }
+                        
+                    }, 500); // Delay execution by 500ms
+                }
+                
+                function exportClickData() {
+                    // Get filter values
+                    var startDate = $('#start_date').val();
+                    var endDate = $('#end_date').val();
+                    
+                    // Create a temporary form to submit the export request
+                    var form = $('<form method="post" action="' + kapShortlink.ajax_url + '"></form>');
+                    form.append($('<input type="hidden" name="action" value="export_click_data" />'));
+                    form.append($('<input type="hidden" name="shortlink_id" value="' + shortlinkId + '" />'));
+                    form.append($('<input type="hidden" name="start_date" value="' + startDate + '" />'));
+                    form.append($('<input type="hidden" name="end_date" value="' + endDate + '" />'));
+                    form.append($('<input type="hidden" name="nonce" value="' + nonce + '" />'));
+                    
+                    $('body').append(form);
+                    form.submit();
+                    form.remove();
+                }
+            });
+        </script>
+        <?php
+    }
+    
+    /**
+     * AJAX handler for exporting click data
+     */
+    public function ajax_export_click_data() {
+        // Verify nonce
+        if (!wp_verify_nonce($_POST['nonce'], 'kap_shortlink_nonce')) {
+            wp_die(__('Security check failed.', 'kap-shortlink'));
+        }
+        
+        // Check permissions
+        if (!current_user_can('manage_options')) {
+            wp_die(__('You do not have permission to export click data.', 'kap-shortlink'));
+        }
+        
+        $shortlink_id = isset($_POST['shortlink_id']) ? intval($_POST['shortlink_id']) : 0;
+        $start_date = isset($_POST['start_date']) ? sanitize_text_field($_POST['start_date']) : '';
+        $end_date = isset($_POST['end_date']) ? sanitize_text_field($_POST['end_date']) : '';
+        
+        global $wpdb;
+        $clicks_table = $wpdb->prefix . 'kap_clicks';
+        
+        // Build query with filters
+        $query = "SELECT * FROM $clicks_table WHERE shortlink_id = %d";
+        $params = array($shortlink_id);
+        
+        if (!empty($start_date)) {
+            $query .= " AND clicked_at >= %s";
+            $params[] = $start_date;
+        }
+        
+        if (!empty($end_date)) {
+            $query .= " AND clicked_at <= %s";
+            $params[] = $end_date;
+        }
+        
+        $query .= " ORDER BY clicked_at DESC";
+        
+        // Prepare the query
+        $prepared_query = $wpdb->prepare($query, $params);
+        $click_data = $wpdb->get_results($prepared_query);
+        
+        // Create CSV content
+        $csv_content = "Time,IP Address,Referrer,Platform,OS,Browser,UTM Source,UTM Medium,UTM Campaign\n";
+        
+        foreach ($click_data as $click) {
+            $csv_content .= sprintf(
+                '"%s","%s","%s","%s","%s","%s","%s","%s","%s"' . "\n",
+                $click->clicked_at,
+                $click->ip_address,
+                $click->referrer,
+                $click->platform,
+                $click->os,
+                $click->browser,
+                $click->utm_source,
+                $click->utm_medium,
+                $click->utm_campaign
+            );
+        }
+        
+        // Send CSV as download
+        header('Content-Type: text/csv');
+        header('Content-Disposition: attachment; filename="click-data-export.csv"');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        
+        echo $csv_content;
+        exit;
     }
 }

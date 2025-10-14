@@ -82,14 +82,56 @@ class Kap_Shortlink_Database {
             platform varchar(50) DEFAULT NULL,
             referrer text,
             clicked_at datetime DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY (id),
-            KEY shortlink_id (shortlink_id),
-            KEY ip_address (ip_address),
-            KEY clicked_at (clicked_at)
+            country_code varchar(5) DEFAULT NULL,
+            country_name varchar(100) DEFAULT NULL,
+            region varchar(100) DEFAULT NULL,
+            city varchar(100) DEFAULT NULL,
+            os varchar(100) DEFAULT NULL,
+            browser varchar(100) DEFAULT NULL,
+            utm_source varchar(200) DEFAULT NULL,
+            utm_medium varchar(200) DEFAULT NULL,
+            utm_campaign varchar(200) DEFAULT NULL,
+            utm_term varchar(200) DEFAULT NULL,
+            utm_content varchar(200) DEFAULT NULL,
+            PRIMARY KEY (id)
         ) $charset_collate;";
         
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
         dbDelta($clicks_sql);
+        
+        // Add indexes separately to ensure they are created properly
+        $indexes_sql = array(
+            "ALTER TABLE $clicks_table_name ADD KEY shortlink_id (shortlink_id);",
+            "ALTER TABLE $clicks_table_name ADD KEY ip_address (ip_address);",
+            "ALTER TABLE $clicks_table_name ADD KEY clicked_at (clicked_at);",
+            "ALTER TABLE $clicks_table_name ADD KEY country_code (country_code);",
+            "ALTER TABLE $clicks_table_name ADD KEY platform (platform);",
+            "ALTER TABLE $clicks_table_name ADD KEY os (os);",
+            "ALTER TABLE $clicks_table_name ADD KEY browser (browser);"
+        );
+        
+        foreach ($indexes_sql as $sql) {
+            // Only add index if it doesn't exist already
+            $index_name = $this->extract_index_name($sql);
+            $existing_indexes = $wpdb->get_results("SHOW INDEX FROM $clicks_table_name", 'ARRAY_A');
+            $existing_index_names = array_column($existing_indexes, 'Key_name');
+            
+            if (!in_array($index_name, $existing_index_names)) {
+                $wpdb->query($sql);
+            }
+        }
+    }
+    
+    /**
+     * Extract index name from ALTER TABLE statement
+     */
+    private function extract_index_name($sql) {
+        // Extract the index name from the SQL statement
+        preg_match('/ADD KEY ([^ ]+)/', $sql, $matches);
+        if (!empty($matches[1])) {
+            return trim($matches[1], '();');
+        }
+        return '';
     }
     
     /**

@@ -1,81 +1,86 @@
-/**
- * Admin JavaScript for Kap Shortlink
- */
-
 jQuery(document).ready(function($) {
-    // Check slug availability
-    $('#slug').on('input', function() {
-        var slug = $(this).val();
-        
-        if (slug.length > 0) {
-            // Show loading indicator
-            $('#slug-availability').html('Checking availability...');
-            
-            $.post(ajaxurl, {
-                action: 'check_slug',
-                slug: slug,
-                nonce: kapShortlink.nonce
-            }, function(response) {
-                if (response.available) {
-                    $('#slug-availability').removeClass('unavailable').addClass('available').html('Slug is available');
-                } else {
-                    $('#slug-availability').removeClass('available').addClass('unavailable').html('Slug is not available');
+    // Initialize the plugin
+    initKapShortlink();
+    
+    function initKapShortlink() {
+        // Check slug availability
+        if ($('#slug').length) {
+            $('#slug').on('input', function() {
+                var slug = $(this).val();
+                
+                if (slug.length >= 3) {
+                    $.post(kapShortlink.ajax_url, {
+                        action: 'check_slug',
+                        slug: slug,
+                        nonce: kapShortlink.nonce
+                    }, function(response) {
+                        var availabilityDiv = $('#slug-availability');
+                        
+                        if (response.success && response.data.available) {
+                            availabilityDiv.html('<span style="color: green;">✓ Slug is available</span>');
+                        } else {
+                            availabilityDiv.html('<span style="color: red;">✗ Slug is not available</span>');
+                        }
+                    });
                 }
             });
-        } else {
-            $('#slug-availability').html('');
         }
-    });
-    
-    // Auto-generate slug checkbox
-    $('#auto-generate').on('change', function() {
-        if ($(this).is(':checked')) {
-            $('#slug').prop('readonly', true).val('');
-        } else {
-            $('#slug').prop('readonly', false);
-        }
-    });
-    
-    // Health check functionality
-    $('#health-check-btn').on('click', function(e) {
-        e.preventDefault();
         
-        var btn = $(this);
-        btn.prop('disabled', true).text('Checking...');
-        
-        $.post(ajaxurl, {
-            action: 'health_check',
-            nonce: kapShortlink.nonce
-        }, function(response) {
-            // Display results
-            var resultsHtml = '<div class="health-check-results"><h3>Health Check Results</h3><ul>';
-            
-            var brokenLinks = 0;
-            $.each(response, function(index, item) {
-                var status = item.accessible ? 'Good' : 'Broken';
-                var statusClass = item.accessible ? 'health-good' : 'health-bad';
-                
-                if (!item.accessible) {
-                    brokenLinks++;
-                }
-                
-                resultsHtml += '<li class="' + statusClass + '">';
-                resultsHtml += '<strong>' + item.url + '</strong> - ' + status;
-                resultsHtml += '</li>';
-            });
-            
-            resultsHtml += '</ul>';
-            resultsHtml += '<p>Total broken links: ' + brokenLinks + '</p></div>';
-            
-            $('#health-check-results').html(resultsHtml);
-            btn.prop('disabled', false).text('Run Health Check');
+        // Auto-generate slug checkbox
+        $('#auto-generate').change(function() {
+            if ($(this).is(':checked')) {
+                $('#slug').val('').attr('readonly', true);
+            } else {
+                $('#slug').removeAttr('readonly');
+            }
         });
-    });
-    
-    // Toggle advanced options
-    $('#toggle-advanced').on('click', function(e) {
-        e.preventDefault();
-        $('#advanced-options').slideToggle();
-        $(this).text($(this).text() === 'Show Advanced Options' ? 'Hide Advanced Options' : 'Show Advanced Options');
-    });
+        
+        // Health check
+        if ($('#health-check-btn').length) {
+            $('#health-check-btn').click(function() {
+                var btn = $(this);
+                btn.val('Checking...').attr('disabled', true);
+                
+                $.post(kapShortlink.ajax_url, {
+                    action: 'health_check',
+                    nonce: kapShortlink.nonce
+                }, function(response) {
+                    if (response.success) {
+                        var results = response.data;
+                        var html = '<ul>';
+                        
+                        $.each(results, function(index, result) {
+                            var status = result.accessible ? '✓' : '✗';
+                            var color = result.accessible ? 'green' : 'red';
+                            html += '<li style="color: ' + color + ';">' + status + ' ' + result.url + '</li>';
+                        });
+                        
+                        html += '</ul>';
+                        $('#health-check-results').html(html);
+                    }
+                }).always(function() {
+                    btn.val('Run Health Check').attr('disabled', false);
+                });
+            });
+        }
+    }
 });
+
+// Load Google Charts
+function loadGoogleCharts(callback) {
+    if (typeof google === 'undefined') {
+        // Load Google Charts library if not already loaded
+        var script = document.createElement('script');
+        script.type = 'text/javascript';
+        script.src = 'https://www.gstatic.com/charts/loader.js';
+        script.onload = function() {
+            google.charts.load('current', {'packages':['corechart', 'geochart']}, callback);
+        };
+        document.head.appendChild(script);
+    } else {
+        google.charts.load('current', {'packages':['corechart', 'geochart']}, callback);
+    }
+}
+
+// Call this function when needed
+// loadGoogleCharts();

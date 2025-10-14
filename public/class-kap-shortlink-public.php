@@ -158,25 +158,11 @@ class Kap_Shortlink_Public {
         $user_agent = isset($_SERVER['HTTP_USER_AGENT']) ? sanitize_text_field($_SERVER['HTTP_USER_AGENT']) : '';
         $referrer = isset($_SERVER['HTTP_REFERER']) ? esc_url_raw($_SERVER['HTTP_REFERER']) : '';
         $platform = $this->get_platform();
-        
-        // Insert click record
-        $wpdb->insert(
-            $clicks_table,
-            array(
-                'shortlink_id' => $shortlink_id,
-                'ip_address' => $ip_address,
-                'user_agent' => $user_agent,
-                'platform' => $platform,
-                'referrer' => $referrer
-            ),
-            array(
-                '%d',
-                '%s',
-                '%s',
-                '%s',
-                '%s'
-            )
-        );
+        $parsed_data = $this->parse_user_agent($user_agent);
+        $os = $parsed_data['os'];
+        $browser = $parsed_data['browser'];
+        $geo_data = $this->get_geo_data($ip_address);
+        $utm_params = $this->get_utm_params();
         
         // Update click count in shortlinks table
         $wpdb->query(
@@ -185,6 +171,58 @@ class Kap_Shortlink_Public {
                 $shortlink_id
             )
         );
+        
+        // Insert click record
+        $insert_result = $wpdb->insert(
+            $clicks_table,
+            array(
+                'shortlink_id' => $shortlink_id,
+                'ip_address' => $ip_address,
+                'user_agent' => $user_agent,
+                'platform' => $platform,
+                'referrer' => $referrer,
+                'country_code' => $geo_data['country_code'],
+                'country_name' => $geo_data['country_name'],
+                'region' => $geo_data['region'],
+                'city' => $geo_data['city'],
+                'os' => $os,
+                'browser' => $browser,
+                'utm_source' => $utm_params['utm_source'],
+                'utm_medium' => $utm_params['utm_medium'],
+                'utm_campaign' => $utm_params['utm_campaign'],
+                'utm_term' => $utm_params['utm_term'],
+                'utm_content' => $utm_params['utm_content']
+            ),
+            array(
+                '%d',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s',
+                '%s'
+            )
+        );
+        
+        // Check if insert was successful
+        if ($insert_result === false) {
+            // Log error for debugging
+            error_log('Kap Shortlink: Failed to insert click record. Error: ' . $wpdb->last_error);
+        } else {
+            // Log successful insert for debugging
+            error_log('Kap Shortlink: Successfully inserted click record for shortlink ID: ' . $shortlink_id);
+        }
+
+        
     }
     
     /**
@@ -286,6 +324,166 @@ class Kap_Shortlink_Public {
      */
     private function javascript_redirect($target_url) {
         echo '<html><head><meta name="robots" content="noindex,nofollow"><script type="text/javascript">window.location = "' . esc_js($target_url) . '";</script></head><body></body></html>';
+    }
+    
+    /**
+     * Parse user agent to extract OS and browser information
+     */
+    private function parse_user_agent($user_agent) {
+        $os = 'Unknown';
+        $browser = 'Unknown';
+        
+        // Operating System Detection
+        if (preg_match('/Windows NT 10\.0/i', $user_agent)) {
+            $os = 'Windows 10';
+        } elseif (preg_match('/Windows NT 6\.3/i', $user_agent)) {
+            $os = 'Windows 8.1';
+        } elseif (preg_match('/Windows NT 6\.2/i', $user_agent)) {
+            $os = 'Windows 8';
+        } elseif (preg_match('/Windows NT 6\.1/i', $user_agent)) {
+            $os = 'Windows 7';
+        } elseif (preg_match('/Windows NT 6\.0/i', $user_agent)) {
+            $os = 'Windows Vista';
+        } elseif (preg_match('/Windows NT 5\.2/i', $user_agent)) {
+            $os = 'Windows Server 2003';
+        } elseif (preg_match('/Windows NT 5\.1/i', $user_agent)) {
+            $os = 'Windows XP';
+        } elseif (preg_match('/Windows NT 5\.0/i', $user_agent)) {
+            $os = 'Windows 2000';
+        } elseif (preg_match('/Windows ME/i', $user_agent)) {
+            $os = 'Windows ME';
+        } elseif (preg_match('/Android ([0-9\.]+)/i', $user_agent, $matches)) {
+            $os = 'Android ' . $matches[1];
+        } elseif (preg_match('/iPhone OS ([0-9_]+)/i', $user_agent)) {
+            $os = 'iOS';
+        } elseif (preg_match('/iPad; CPU OS ([0-9_]+)/i', $user_agent)) {
+            $os = 'iOS';
+        } elseif (preg_match('/Mac OS X ([0-9_\.]+)/i', $user_agent)) {
+            $os = 'macOS';
+        } elseif (preg_match('/Linux/i', $user_agent)) {
+            $os = 'Linux';
+        } elseif (preg_match('/CrOS/i', $user_agent)) {
+            $os = 'Chrome OS';
+        }
+        
+        // Browser Detection
+        if (preg_match('/Edge\/([0-9\.]+)/i', $user_agent, $matches)) {
+            $browser = 'Microsoft Edge';
+        } elseif (preg_match('/Chrome\/([0-9\.]+)/i', $user_agent, $matches)) {
+            $browser = 'Chrome';
+        } elseif (preg_match('/Firefox\/([0-9\.]+)/i', $user_agent, $matches)) {
+            $browser = 'Firefox';
+        } elseif (preg_match('/Safari\/([0-9\.]+)/i', $user_agent, $matches)) {
+            if (preg_match('/Chrome\/([0-9\.]+)/i', $user_agent)) {
+                // Chrome also contains Safari in the user agent string
+                $browser = 'Chrome';
+            } else {
+                $browser = 'Safari';
+            }
+        } elseif (preg_match('/Opera\/([0-9\.]+)/i', $user_agent, $matches)) {
+            $browser = 'Opera';
+        } elseif (preg_match('/MSIE ([0-9\.]+)/i', $user_agent, $matches)) {
+            $browser = 'Internet Explorer';
+        } elseif (preg_match('/Trident\/([0-9\.]+)/i', $user_agent, $matches)) {
+            $browser = 'Internet Explorer';
+        }
+        
+        return array(
+            'os' => $os,
+            'browser' => $browser
+        );
+    }
+    
+    /**
+     * Get geolocation data from IP address
+     */
+    private function get_geo_data($ip_address) {
+        // Skip geolocation for private/local IPs
+        if (!filter_var($ip_address, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            // This is a local IP, return empty values
+            return array(
+                'country_code' => null,
+                'country_name' => null,
+                'region' => null,
+                'city' => null
+            );
+        }
+        
+        // Use ipapi.co for geolocation (free tier available)
+        $url = 'https://ipapi.co/' . $ip_address . '/json/';
+        
+        // Use WordPress HTTP API for the request
+        $response = wp_remote_get($url, array(
+            'timeout' => 5,
+            'headers' => array(
+                'User-Agent' => 'Kap Shortlink Plugin'
+            )
+        ));
+        
+        if (is_wp_error($response)) {
+            // If the request failed, return empty values
+            return array(
+                'country_code' => null,
+                'country_name' => null,
+                'region' => null,
+                'city' => null
+            );
+        }
+        
+        $body = wp_remote_retrieve_body($response);
+        $data = json_decode($body, true);
+        
+        if (json_last_error() !== JSON_ERROR_NONE || !is_array($data) || !isset($data['country'])) {
+            // If JSON parsing failed or required data is missing, return empty values
+            return array(
+                'country_code' => null,
+                'country_name' => null,
+                'region' => null,
+                'city' => null
+            );
+        }
+        
+        return array(
+            'country_code' => isset($data['country']) ? $data['country'] : null,
+            'country_name' => isset($data['country_name']) ? $data['country_name'] : null,
+            'region' => isset($data['region']) ? $data['region'] : null,
+            'city' => isset($data['city']) ? $data['city'] : null
+        );
+    }
+    
+    /**
+     * Extract UTM parameters from the request
+     */
+    private function get_utm_params() {
+        $utm_params = array(
+            'utm_source' => null,
+            'utm_medium' => null,
+            'utm_campaign' => null,
+            'utm_term' => null,
+            'utm_content' => null
+        );
+        
+        if (isset($_GET['utm_source'])) {
+            $utm_params['utm_source'] = sanitize_text_field($_GET['utm_source']);
+        }
+        
+        if (isset($_GET['utm_medium'])) {
+            $utm_params['utm_medium'] = sanitize_text_field($_GET['utm_medium']);
+        }
+        
+        if (isset($_GET['utm_campaign'])) {
+            $utm_params['utm_campaign'] = sanitize_text_field($_GET['utm_campaign']);
+        }
+        
+        if (isset($_GET['utm_term'])) {
+            $utm_params['utm_term'] = sanitize_text_field($_GET['utm_term']);
+        }
+        
+        if (isset($_GET['utm_content'])) {
+            $utm_params['utm_content'] = sanitize_text_field($_GET['utm_content']);
+        }
+        
+        return $utm_params;
     }
     
     /**
