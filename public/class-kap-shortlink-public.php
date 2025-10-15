@@ -268,7 +268,7 @@ class Kap_Shortlink_Public {
         // Check if the target URL is valid
         if (!filter_var($target_url, FILTER_VALIDATE_URL)) {
             // If target URL is invalid, show error page
-            wp_die(__('Invalid target URL for this shortlink.', 'kap-shortlink'));
+            wp_die(esc_html__('Invalid target URL for this shortlink.', 'kap-shortlink'));
         }
         
         // Apply SEO settings

@@ -95,11 +95,29 @@ class Kap_Shortlink_Admin {
      * Initialize settings
      */
     public function init_settings() {
-        // Register settings
-        register_setting('kap_shortlink_settings', 'kap_shortlink_default_redirect');
-        register_setting('kap_shortlink_settings', 'kap_shortlink_default_nofollow');
-        register_setting('kap_shortlink_settings', 'kap_shortlink_default_noindex');
-        register_setting('kap_shortlink_settings', 'kap_shortlink_track_unique_users');
+        // Register settings with sanitization callbacks
+        register_setting('kap_shortlink_settings', 'kap_shortlink_default_redirect', array($this, 'sanitize_redirect_type'));
+        register_setting('kap_shortlink_settings', 'kap_shortlink_default_nofollow', array($this, 'sanitize_checkbox'));
+        register_setting('kap_shortlink_settings', 'kap_shortlink_default_noindex', array($this, 'sanitize_checkbox'));
+        register_setting('kap_shortlink_settings', 'kap_shortlink_track_unique_users', array($this, 'sanitize_checkbox'));
+    }
+    
+    /**
+     * Sanitize redirect type setting
+     */
+    public function sanitize_redirect_type($input) {
+        $allowed_redirect_types = array('301', '302', '307', 'javascript');
+        if (in_array($input, $allowed_redirect_types)) {
+            return $input;
+        }
+        return '301'; // Default to 301 if invalid value
+    }
+    
+    /**
+     * Sanitize checkbox setting
+     */
+    public function sanitize_checkbox($input) {
+        return (bool) $input; // Convert to boolean
     }
     
     /**
@@ -162,7 +180,7 @@ class Kap_Shortlink_Admin {
     public function settings_page() {
         ?>
         <div class="wrap">
-            <h1><?php _e('Kap Shortlink Settings', 'kap-shortlink'); ?></h1>
+            <h1><?php esc_html_e('Kap Shortlink Settings', 'kap-shortlink'); ?></h1>
             
             <form method="post" action="options.php">
                 <?php settings_fields('kap_shortlink_settings'); ?>
@@ -170,7 +188,7 @@ class Kap_Shortlink_Admin {
                 
                 <table class="form-table">
                     <tr>
-                        <th scope="row"><?php _e('Default Redirect Type', 'kap-shortlink'); ?></th>
+                        <th scope="row"><?php esc_html_e('Default Redirect Type', 'kap-shortlink'); ?></th>
                         <td>
                             <select name="kap_shortlink_default_redirect">
                                 <option value="301" <?php selected(get_option('kap_shortlink_default_redirect', '301'), '301'); ?>>301 - Permanent Redirect</option>
@@ -182,26 +200,26 @@ class Kap_Shortlink_Admin {
                     </tr>
                     
                     <tr>
-                        <th scope="row"><?php _e('Default No Follow', 'kap-shortlink'); ?></th>
+                        <th scope="row"><?php esc_html_e('Default No Follow', 'kap-shortlink'); ?></th>
                         <td>
                             <input type="checkbox" name="kap_shortlink_default_nofollow" value="1" <?php checked(get_option('kap_shortlink_default_nofollow', 0), 1); ?> />
-                            <?php _e('Add rel="nofollow" to all shortlinks by default', 'kap-shortlink'); ?>
+                            <?php esc_html_e('Add rel="nofollow" to all shortlinks by default', 'kap-shortlink'); ?>
                         </td>
                     </tr>
                     
                     <tr>
-                        <th scope="row"><?php _e('Default No Index', 'kap-shortlink'); ?></th>
+                        <th scope="row"><?php esc_html_e('Default No Index', 'kap-shortlink'); ?></th>
                         <td>
                             <input type="checkbox" name="kap_shortlink_default_noindex" value="1" <?php checked(get_option('kap_shortlink_default_noindex', 0), 1); ?> />
-                            <?php _e('Add meta robots noindex to all shortlinks by default', 'kap-shortlink'); ?>
+                            <?php esc_html_e('Add meta robots noindex to all shortlinks by default', 'kap-shortlink'); ?>
                         </td>
                     </tr>
                     
                     <tr>
-                        <th scope="row"><?php _e('Track Unique Users', 'kap-shortlink'); ?></th>
+                        <th scope="row"><?php esc_html_e('Track Unique Users', 'kap-shortlink'); ?></th>
                         <td>
                             <input type="checkbox" name="kap_shortlink_track_unique_users" value="1" <?php checked(get_option('kap_shortlink_track_unique_users', 1), 1); ?> />
-                            <?php _e('Track unique users separately (by IP)', 'kap-shortlink'); ?>
+                            <?php esc_html_e('Track unique users separately (by IP)', 'kap-shortlink'); ?>
                         </td>
                     </tr>
                 </table>
@@ -258,18 +276,18 @@ class Kap_Shortlink_Admin {
         $notice = '';
         
         if ($message === 'clicks_reset') {
-            $notice = '<div class="notice notice-success is-dismissible"><p>' . __('Clicks for the shortlink have been reset successfully.', 'kap-shortlink') . '</p></div>';
+            $notice = '<div class="notice notice-success is-dismissible"><p>' . esc_html(__('Clicks for the shortlink have been reset successfully.', 'kap-shortlink')) . '</p></div>';
         } elseif ($message === 'all_clicks_reset') {
-            $notice = '<div class="notice notice-success is-dismissible"><p>' . __('All clicks for all shortlinks have been reset successfully.', 'kap-shortlink') . '</p></div>';
+            $notice = '<div class="notice notice-success is-dismissible"><p>' . esc_html(__('All clicks for all shortlinks have been reset successfully.', 'kap-shortlink')) . '</p></div>';
         }
         
         ?>
         <div class="wrap">
-            <h1><?php _e('Shortlinks', 'kap-shortlink'); ?>
-                <a href="<?php echo admin_url('admin.php?page=kap-shortlink&action=add'); ?>" class="page-title-action"><?php _e('Add New', 'kap-shortlink'); ?></a>
+            <h1><?php esc_html_e('Shortlinks', 'kap-shortlink'); ?>
+                <a href="<?php echo esc_url(admin_url('admin.php?page=kap-shortlink&action=add')); ?>" class="page-title-action"><?php esc_html_e('Add New', 'kap-shortlink'); ?></a>
             </h1>
             
-            <?php echo $notice; ?>
+            <?php echo $notice; /* phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped */ ?>
             
             <!-- Stats Summary -->
             <div class="stats-summary">
@@ -278,16 +296,16 @@ class Kap_Shortlink_Admin {
                 $stats = $core->get_overall_stats();
                 ?>
                 <div class="stats-box">
-                    <h3><?php echo $stats['total_shortlinks']; ?></h3>
-                    <p><?php _e('Total Shortlinks', 'kap-shortlink'); ?></p>
+                    <h3><?php echo esc_html($stats['total_shortlinks']); ?></h3>
+                    <p><?php esc_html_e('Total Shortlinks', 'kap-shortlink'); ?></p>
                 </div>
                 <div class="stats-box">
-                    <h3><?php echo $stats['total_clicks']; ?></h3>
-                    <p><?php _e('Total Clicks', 'kap-shortlink'); ?></p>
+                    <h3><?php echo esc_html($stats['total_clicks']); ?></h3>
+                    <p><?php esc_html_e('Total Clicks', 'kap-shortlink'); ?></p>
                 </div>
                 <div class="stats-box">
-                    <h3><?php echo $stats['total_unique_clicks']; ?></h3>
-                    <p><?php _e('Unique Clicks', 'kap-shortlink'); ?></p>
+                    <h3><?php echo esc_html($stats['total_unique_clicks']); ?></h3>
+                    <p><?php esc_html_e('Unique Clicks', 'kap-shortlink'); ?></p>
                 </div>
             </div>
             
@@ -296,15 +314,15 @@ class Kap_Shortlink_Admin {
                 <input type="hidden" name="page" value="kap-shortlink" />
                 
                 <select name="group_filter">
-                    <option value=""><?php _e('All Groups', 'kap-shortlink'); ?></option>
+                    <option value=""><?php esc_html_e('All Groups', 'kap-shortlink'); ?></option>
                     <?php foreach ($groups as $group): ?>
-                        <option value="<?php echo $group->id; ?>" <?php selected(isset($_GET['group_filter']) ? $_GET['group_filter'] : '', $group->id); ?>>
+                        <option value="<?php echo esc_attr($group->id); ?>" <?php selected(isset($_GET['group_filter']) ? $_GET['group_filter'] : '', $group->id); ?>>
                             <?php echo esc_html($group->name); ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
                 
-                <input type="submit" class="button" value="<?php _e('Filter', 'kap-shortlink'); ?>" />
+                <input type="submit" class="button" value="<?php esc_attr_e('Filter', 'kap-shortlink'); ?>" />
             </form>
             
             <!-- Shortlinks Table -->
@@ -316,18 +334,18 @@ class Kap_Shortlink_Admin {
                     <thead>
                         <tr>
                             <td id="cb" class="manage-column column-cb check-column">
-                                <label class="screen-reader-text" for="cb-select-all-1"><?php _e('Select All'); ?></label>
+                                <label class="screen-reader-text" for="cb-select-all-1"><?php esc_html_e('Select All', 'kap-shortlink'); ?></label>
                                 <input id="cb-select-all-1" type="checkbox">
                             </td>
-                            <th><?php _e('Slug', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Target URL', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Clicks', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Redirect Type', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Group', 'kap-shortlink'); ?></th>
-                            <th><?php _e('SEO', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Status', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Date', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Actions', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Slug', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Target URL', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Clicks', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Redirect Type', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Group', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('SEO', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Status', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Date', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Actions', 'kap-shortlink'); ?></th>
                         </tr>
                     </thead>
                     
@@ -336,11 +354,11 @@ class Kap_Shortlink_Admin {
                             <?php foreach ($shortlinks as $shortlink): ?>
                                 <tr>
                                     <th class="check-column">
-                                        <input type="checkbox" name="shortlink_ids[]" value="<?php echo $shortlink->id; ?>" />
+                                        <input type="checkbox" name="shortlink_ids[]" value="<?php echo esc_attr($shortlink->id); ?>" />
                                     </th>
                                     <td>
                                         <strong>
-                                            <a href="<?php echo home_url('/') . $shortlink->slug; ?>" target="_blank"><?php echo esc_html($shortlink->slug); ?></a>
+                                            <a href="<?php echo esc_url(home_url('/') . $shortlink->slug); ?>" target="_blank"><?php echo esc_html($shortlink->slug); ?></a>
                                         </strong>
                                     </td>
                                     <td>
@@ -348,38 +366,38 @@ class Kap_Shortlink_Admin {
                                             <?php echo esc_url($shortlink->target_url); ?>
                                         </a>
                                     </td>
-                                    <td><?php echo $shortlink->click_count; ?></td>
-                                    <td><?php echo $shortlink->redirect_type; ?></td>
-                                    <td><?php echo $shortlink->group_name ? esc_html($shortlink->group_name) : __('Ungrouped', 'kap-shortlink'); ?></td>
+                                    <td><?php echo esc_html($shortlink->click_count); ?></td>
+                                    <td><?php echo esc_html($shortlink->redirect_type); ?></td>
+                                    <td><?php echo $shortlink->group_name ? esc_html($shortlink->group_name) : esc_html__('Ungrouped', 'kap-shortlink'); ?></td>
                                     <td>
                                         <?php 
                                         $seo_info = array();
                                         if ($shortlink->nofollow) $seo_info[] = 'nofollow';
                                         if ($shortlink->noindex) $seo_info[] = 'noindex';
-                                        echo !empty($seo_info) ? implode(', ', $seo_info) : __('None', 'kap-shortlink');
+                                        echo esc_html(!empty($seo_info) ? implode(', ', $seo_info) : esc_html__('None', 'kap-shortlink'));
                                         ?>
                                     </td>
                                     <td>
                                         <?php 
                                         if ($shortlink->status) {
-                                            echo '<span class="status-active">' . __('Active', 'kap-shortlink') . '</span>';
+                                            echo '<span class="status-active">' . esc_html__('Active', 'kap-shortlink') . '</span>';
                                         } else {
-                                            echo '<span class="status-inactive">' . __('Inactive', 'kap-shortlink') . '</span>';
+                                            echo '<span class="status-inactive">' . esc_html__('Inactive', 'kap-shortlink') . '</span>';
                                         }
                                         ?>
                                     </td>
-                                    <td><?php echo date('Y-m-d H:i', strtotime($shortlink->created_at)); ?></td>
+                                    <td><?php echo esc_html(gmdate('Y-m-d H:i', strtotime($shortlink->created_at))); ?></td>
                                     <td>
-                                        <a href="<?php echo admin_url('admin.php?page=kap-shortlink&action=edit&id=' . $shortlink->id); ?>" class="button button-small"><?php _e('Edit', 'kap-shortlink'); ?></a>
-                                        <a href="<?php echo admin_url('admin.php?page=kap-shortlink&action=analytics&id=' . $shortlink->id); ?>" class="button button-small button-secondary"><?php _e('Analytics', 'kap-shortlink'); ?></a>
-                                        <a href="<?php echo wp_nonce_url(admin_url('admin-post.php?action=reset_shortlink_clicks&id=' . $shortlink->id), 'reset_shortlink_clicks_' . $shortlink->id); ?>" class="button button-small button-reset" onclick="return confirm('<?php _e('Are you sure you want to reset clicks for this shortlink?', 'kap-shortlink'); ?>');"><?php _e('Reset Clicks', 'kap-shortlink'); ?></a>
-                                        <a href="<?php echo wp_nonce_url(admin_url('admin-post.php?action=delete_shortlink&id=' . $shortlink->id), 'delete_shortlink_' . $shortlink->id); ?>" class="button button-small button-delete" onclick="return confirm('<?php _e('Are you sure you want to delete this shortlink?', 'kap-shortlink'); ?>');"><?php _e('Delete', 'kap-shortlink'); ?></a>
+                                        <a href="<?php echo esc_url(admin_url('admin.php?page=kap-shortlink&action=edit&id=' . $shortlink->id)); ?>" class="button button-small"><?php esc_html_e('Edit', 'kap-shortlink'); ?></a>
+                                        <a href="<?php echo esc_url(admin_url('admin.php?page=kap-shortlink&action=analytics&id=' . $shortlink->id)); ?>" class="button button-small button-secondary"><?php esc_html_e('Analytics', 'kap-shortlink'); ?></a>
+                                        <a href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=reset_shortlink_clicks&id=' . $shortlink->id), 'reset_shortlink_clicks_' . $shortlink->id)); ?>" class="button button-small button-reset" onclick="return confirm('<?php esc_attr_e('Are you sure you want to reset clicks for this shortlink?', 'kap-shortlink'); ?>');"><?php esc_html_e('Reset Clicks', 'kap-shortlink'); ?></a>
+                                        <a href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=delete_shortlink&id=' . $shortlink->id), 'delete_shortlink_' . $shortlink->id)); ?>" class="button button-small button-delete" onclick="return confirm('<?php esc_attr_e('Are you sure you want to delete this shortlink?', 'kap-shortlink'); ?>');"><?php esc_html_e('Delete', 'kap-shortlink'); ?></a>
                                     </td>
                                 </tr>
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="10"><?php _e('Database tables not found. Please activate the plugin to create the required tables.', 'kap-shortlink'); ?></td>
+                                <td colspan="10"><?php esc_html_e('Database tables not found. Please activate the plugin to create the required tables.', 'kap-shortlink'); ?></td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
@@ -387,25 +405,25 @@ class Kap_Shortlink_Admin {
                     <tfoot>
                         <tr>
                             <td class="manage-column column-cb check-column">
-                                <label class="screen-reader-text" for="cb-select-all-2"><?php _e('Select All'); ?></label>
+                                <label class="screen-reader-text" for="cb-select-all-2"><?php esc_html_e('Select All', 'kap-shortlink'); ?></label>
                                 <input id="cb-select-all-2" type="checkbox">
                             </td>
-                            <th><?php _e('Slug', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Target URL', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Clicks', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Redirect Type', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Group', 'kap-shortlink'); ?></th>
-                            <th><?php _e('SEO', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Status', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Date', 'kap-shortlink'); ?></th>
-                            <th><?php _e('Actions', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Slug', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Target URL', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Clicks', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Redirect Type', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Group', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('SEO', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Status', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Date', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Actions', 'kap-shortlink'); ?></th>
                         </tr>
                     </tfoot>
                 </table>
                 
                 <?php if ($shortlinks_table_exists): ?>
                     <div class="reset-all-container" style="margin-top: 15px;">
-                        <a href="<?php echo wp_nonce_url(admin_url('admin-post.php?action=reset_all_clicks'), 'reset_all_clicks'); ?>" class="button button-secondary" onclick="return confirm('<?php _e('Are you sure you want to reset all clicks for all shortlinks?', 'kap-shortlink'); ?>');"><?php _e('Reset All Clicks', 'kap-shortlink'); ?></a>
+                        <a href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=reset_all_clicks'), 'reset_all_clicks')); ?>" class="button button-secondary" onclick="return confirm('<?php esc_attr_e('Are you sure you want to reset all clicks for all shortlinks?', 'kap-shortlink'); ?>');"><?php esc_html_e('Reset All Clicks', 'kap-shortlink'); ?></a>
                     </div>
                     <?php submit_button(__('Delete Selected', 'kap-shortlink'), 'delete', 'submit', false); ?>
                 <?php endif; ?>
@@ -434,17 +452,17 @@ class Kap_Shortlink_Admin {
         
         ?>
         <div class="wrap">
-            <h1><?php _e('Link Groups', 'kap-shortlink'); ?>
-                <a href="<?php echo admin_url('admin.php?page=kap-shortlink-groups&action=add_group'); ?>" class="page-title-action"><?php _e('Add New', 'kap-shortlink'); ?></a>
+            <h1><?php esc_html_e('Link Groups', 'kap-shortlink'); ?>
+                <a href="<?php echo esc_url(admin_url('admin.php?page=kap-shortlink-groups&action=add_group')); ?>" class="page-title-action"><?php esc_html_e('Add New', 'kap-shortlink'); ?></a>
             </h1>
             
             <table class="wp-list-table widefat fixed striped">
                 <thead>
                     <tr>
-                        <th><?php _e('Name', 'kap-shortlink'); ?></th>
-                        <th><?php _e('Description', 'kap-shortlink'); ?></th>
-                        <th><?php _e('Date', 'kap-shortlink'); ?></th>
-                        <th><?php _e('Actions', 'kap-shortlink'); ?></th>
+                        <th><?php esc_html_e('Name', 'kap-shortlink'); ?></th>
+                        <th><?php esc_html_e('Description', 'kap-shortlink'); ?></th>
+                            <th><?php esc_html_e('Date', 'kap-shortlink'); ?></th>
+                                <th><?php esc_html_e('Actions', 'kap-shortlink'); ?></th>
                     </tr>
                 </thead>
                 
@@ -453,17 +471,17 @@ class Kap_Shortlink_Admin {
                         <?php foreach ($groups as $group): ?>
                             <tr>
                                 <td><strong><?php echo esc_html($group->name); ?></strong></td>
-                                <td><?php echo !empty($group->description) ? esc_html($group->description) : __('No description', 'kap-shortlink'); ?></td>
-                                <td><?php echo date('Y-m-d H:i', strtotime($group->created_at)); ?></td>
+                            <td><?php echo !empty($group->description) ? esc_html($group->description) : esc_html_e('No description', 'kap-shortlink'); ?></td>
+                            <td><?php echo esc_html(gmdate('Y-m-d H:i', strtotime($group->created_at))); ?></td>
                                 <td>
-                                    <a href="<?php echo admin_url('admin.php?page=kap-shortlink-groups&action=edit_group&id=' . $group->id); ?>" class="button button-small"><?php _e('Edit', 'kap-shortlink'); ?></a>
-                                    <a href="<?php echo wp_nonce_url(admin_url('admin-post.php?action=delete_group&id=' . $group->id), 'delete_group_' . $group->id); ?>" class="button button-small button-delete" onclick="return confirm('<?php _e('Are you sure you want to delete this group?', 'kap-shortlink'); ?>');"><?php _e('Delete', 'kap-shortlink'); ?></a>
+                                    <a href="<?php echo esc_url(admin_url('admin.php?page=kap-shortlink-groups&action=edit_group&id=' . $group->id)); ?>" class="button button-small"><?php esc_html_e('Edit', 'kap-shortlink'); ?></a>
+                                    <a href="<?php echo esc_url(wp_nonce_url(admin_url('admin-post.php?action=delete_group&id=' . $group->id), 'delete_group_' . $group->id)); ?>" class="button button-small button-delete" onclick="return confirm('<?php esc_attr_e('Are you sure you want to delete this group?', 'kap-shortlink'); ?>');"><?php esc_html_e('Delete', 'kap-shortlink'); ?></a>
                                 </td>
                             </tr>
                         <?php endforeach; ?>
                     <?php else: ?>
                         <tr>
-                            <td colspan="4"><?php _e('Database tables not found. Please activate the plugin to create the required tables.', 'kap-shortlink'); ?></td>
+                            <td colspan="4"><?php esc_html_e('Database tables not found. Please activate the plugin to create the required tables.', 'kap-shortlink'); ?></td>
                         </tr>
                     <?php endif; ?>
                 </tbody>
@@ -496,18 +514,18 @@ class Kap_Shortlink_Admin {
         
         ?>
         <div class="wrap">
-            <h1><?php echo $id ? __('Edit Shortlink', 'kap-shortlink') : __('Add New Shortlink', 'kap-shortlink'); ?></h1>
+            <h1><?php echo esc_html($id ? __('Edit Shortlink', 'kap-shortlink') : __('Add New Shortlink', 'kap-shortlink')); ?></h1>
             
-            <form method="post" action="<?php echo admin_url('admin-post.php'); ?>">
+            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
                 <input type="hidden" name="action" value="save_shortlink" />
                 <?php wp_nonce_field('save_shortlink_' . $id); ?>
                 <?php if ($id): ?>
-                    <input type="hidden" name="id" value="<?php echo $id; ?>" />
+                    <input type="hidden" name="id" value="<?php echo esc_attr($id); ?>" />
                 <?php endif; ?>
                 
                 <table class="form-table">
                     <tr>
-                        <th scope="row"><label for="slug"><?php _e('Slug', 'kap-shortlink'); ?></label></th>
+                        <th scope="row"><label for="slug"><?php esc_html_e('Slug', 'kap-shortlink'); ?></label></th>
                         <td>
                             <input 
                                 type="text" 
@@ -518,11 +536,11 @@ class Kap_Shortlink_Admin {
                                 required 
                                 <?php echo $shortlink ? 'readonly' : ''; ?>
                             />
-                            <p class="description"><?php _e('The custom slug for your shortlink. Leave empty to generate automatically.', 'kap-shortlink'); ?></p>
+                            <p class="description"><?php esc_html_e('The custom slug for your shortlink. Leave empty to generate automatically.', 'kap-shortlink'); ?></p>
                             <?php if (!$shortlink): ?>
                                 <label>
                                     <input type="checkbox" id="auto-generate" name="auto_generate" value="1" />
-                                    <?php _e('Auto-generate slug', 'kap-shortlink'); ?>
+                                    <?php esc_html_e('Auto-generate slug', 'kap-shortlink'); ?>
                                 </label>
                             <?php endif; ?>
                             <div id="slug-availability" style="margin-top: 5px;"></div>
@@ -530,7 +548,7 @@ class Kap_Shortlink_Admin {
                     </tr>
                     
                     <tr>
-                        <th scope="row"><label for="target_url"><?php _e('Target URL', 'kap-shortlink'); ?></label></th>
+                        <th scope="row"><label for="target_url"><?php esc_html_e('Target URL', 'kap-shortlink'); ?></label></th>
                         <td>
                             <input 
                                 type="url" 
@@ -540,12 +558,12 @@ class Kap_Shortlink_Admin {
                                 class="regular-text" 
                                 required 
                             />
-                            <p class="description"><?php _e('The URL to redirect to when the shortlink is accessed.', 'kap-shortlink'); ?></p>
+                            <p class="description"><?php esc_html_e('The URL to redirect to when the shortlink is accessed.', 'kap-shortlink'); ?></p>
                         </td>
                     </tr>
                     
                     <tr>
-                        <th scope="row"><label for="redirect_type"><?php _e('Redirect Type', 'kap-shortlink'); ?></label></th>
+                        <th scope="row"><label for="redirect_type"><?php esc_html_e('Redirect Type', 'kap-shortlink'); ?></label></th>
                         <td>
                             <select id="redirect_type" name="redirect_type">
                                 <option value="301" <?php selected($shortlink ? $shortlink->redirect_type : get_option('kap_shortlink_default_redirect', '301'), '301'); ?>>301 - Permanent Redirect</option>
@@ -553,30 +571,30 @@ class Kap_Shortlink_Admin {
                                 <option value="307" <?php selected($shortlink ? $shortlink->redirect_type : get_option('kap_shortlink_default_redirect', '301'), '307'); ?>>307 - Temporary Redirect</option>
                                 <option value="javascript" <?php selected($shortlink ? $shortlink->redirect_type : get_option('kap_shortlink_default_redirect', '301'), 'javascript'); ?>>JavaScript Redirect</option>
                             </select>
-                            <p class="description"><?php _e('Type of redirect to use.', 'kap-shortlink'); ?></p>
+                            <p class="description"><?php esc_html_e('Type of redirect to use.', 'kap-shortlink'); ?></p>
                         </td>
                     </tr>
                     
                     <tr>
-                        <th scope="row"><label for="group_id"><?php _e('Group', 'kap-shortlink'); ?></label></th>
+                        <th scope="row"><label for="group_id"><?php esc_html_e('Group', 'kap-shortlink'); ?></label></th>
                         <td>
                             <select id="group_id" name="group_id">
-                                <option value=""><?php _e('Ungrouped', 'kap-shortlink'); ?></option>
+                                <option value=""><?php esc_html_e('Ungrouped', 'kap-shortlink'); ?></option>
                                 <?php foreach ($groups as $group): ?>
-                                    <option value="<?php echo $group->id; ?>" <?php selected($shortlink ? $shortlink->group_id : '', $group->id); ?>>
+                                    <option value="<?php echo esc_attr($group->id); ?>" <?php selected($shortlink ? $shortlink->group_id : '', $group->id); ?>>
                                         <?php echo esc_html($group->name); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
-                            <p class="description"><?php _e('Assign this shortlink to a group for better organization.', 'kap-shortlink'); ?></p>
+                            <p class="description"><?php esc_html_e('Assign this shortlink to a group for better organization.', 'kap-shortlink'); ?></p>
                         </td>
                     </tr>
                     
                     <tr>
-                        <th scope="row"><?php _e('SEO Settings', 'kap-shortlink'); ?></th>
+                        <th scope="row"><?php esc_html_e('SEO Settings', 'kap-shortlink'); ?></th>
                         <td>
                             <fieldset>
-                                <legend class="screen-reader-text"><span><?php _e('SEO Settings', 'kap-shortlink'); ?></span></legend>
+                                <legend class="screen-reader-text"><span><?php esc_html_e('SEO Settings', 'kap-shortlink'); ?></span></legend>
                                 <label>
                                     <input 
                                         type="checkbox" 
@@ -584,7 +602,7 @@ class Kap_Shortlink_Admin {
                                         value="1" 
                                         <?php checked($shortlink ? $shortlink->nofollow : get_option('kap_shortlink_default_nofollow', 0), 1); ?>
                                     />
-                                    <?php _e('Add rel="nofollow"', 'kap-shortlink'); ?>
+                                    <?php esc_html_e('Add rel="nofollow"', 'kap-shortlink'); ?>
                                 </label><br />
                                 <label>
                                     <input 
@@ -593,20 +611,20 @@ class Kap_Shortlink_Admin {
                                         value="1" 
                                         <?php checked($shortlink ? $shortlink->noindex : get_option('kap_shortlink_default_noindex', 0), 1); ?>
                                     />
-                                    <?php _e('Add meta robots noindex', 'kap-shortlink'); ?>
+                                    <?php esc_html_e('Add meta robots noindex', 'kap-shortlink'); ?>
                                 </label>
                             </fieldset>
                         </td>
                     </tr>
                     
                     <tr>
-                        <th scope="row"><label for="status"><?php _e('Status', 'kap-shortlink'); ?></label></th>
+                        <th scope="row"><label for="status"><?php esc_html_e('Status', 'kap-shortlink'); ?></label></th>
                         <td>
                             <select id="status" name="status">
-                                <option value="1" <?php selected($shortlink ? $shortlink->status : 1, 1); ?>><?php _e('Active', 'kap-shortlink'); ?></option>
-                                <option value="0" <?php selected($shortlink ? $shortlink->status : 1, 0); ?>><?php _e('Inactive', 'kap-shortlink'); ?></option>
+                                <option value="1" <?php selected($shortlink ? $shortlink->status : 1, 1); ?>><?php esc_html_e('Active', 'kap-shortlink'); ?></option>
+                                <option value="0" <?php selected($shortlink ? $shortlink->status : 1, 0); ?>><?php esc_html_e('Inactive', 'kap-shortlink'); ?></option>
                             </select>
-                            <p class="description"><?php _e('Whether this shortlink is active or not.', 'kap-shortlink'); ?></p>
+                            <p class="description"><?php esc_html_e('Whether this shortlink is active or not.', 'kap-shortlink'); ?></p>
                         </td>
                     </tr>
                 </table>
@@ -637,18 +655,18 @@ class Kap_Shortlink_Admin {
         
         ?>
         <div class="wrap">
-            <h1><?php echo $id ? __('Edit Group', 'kap-shortlink') : __('Add New Group', 'kap-shortlink'); ?></h1>
+            <h1><?php echo esc_html($id ? __('Edit Group', 'kap-shortlink') : __('Add New Group', 'kap-shortlink')); ?></h1>
             
             <form method="post" action="<?php echo admin_url('admin-post.php'); ?>">
                 <input type="hidden" name="action" value="save_group" />
                 <?php wp_nonce_field('save_group_' . $id); ?>
                 <?php if ($id): ?>
-                    <input type="hidden" name="id" value="<?php echo $id; ?>" />
+                    <input type="hidden" name="id" value="<?php echo esc_attr($id); ?>" />
                 <?php endif; ?>
                 
                 <table class="form-table">
                     <tr>
-                        <th scope="row"><label for="name"><?php _e('Name', 'kap-shortlink'); ?></label></th>
+                        <th scope="row"><label for="name"><?php esc_html_e('Name', 'kap-shortlink'); ?></label></th>
                         <td>
                             <input 
                                 type="text" 
@@ -662,7 +680,7 @@ class Kap_Shortlink_Admin {
                     </tr>
                     
                     <tr>
-                        <th scope="row"><label for="description"><?php _e('Description', 'kap-shortlink'); ?></label></th>
+                        <th scope="row"><label for="description"><?php esc_html_e('Description', 'kap-shortlink'); ?></label></th>
                         <td>
                             <textarea 
                                 id="description" 
@@ -1217,8 +1235,7 @@ class Kap_Shortlink_Admin {
         $params[] = $offset;
         
         // Prepare the query
-        $prepared_query = $wpdb->prepare($query, $params);
-        $click_data = $wpdb->get_results($prepared_query);
+        $click_data = $wpdb->get_results($wpdb->prepare($query, $params));
         
         // Get total count for pagination
         $count_query = "SELECT COUNT(*) FROM $clicks_table WHERE shortlink_id = %d";
@@ -1293,52 +1310,52 @@ class Kap_Shortlink_Admin {
         
         ?>
         <div class="wrap">
-            <h1><?php _e('Analytics for Shortlink:', 'kap-shortlink'); ?> <?php echo esc_html($shortlink->slug); ?></h1>
-            <p><a href="<?php echo admin_url('admin.php?page=kap-shortlink'); ?>" class="button"><?php _e('Back to Shortlinks', 'kap-shortlink'); ?></a></p>
+            <h1><?php esc_html_e('Analytics for Shortlink:', 'kap-shortlink'); ?> <?php echo esc_html($shortlink->slug); ?></h1>
+            <p><a href="<?php echo esc_url(admin_url('admin.php?page=kap-shortlink')); ?>" class="button"><?php esc_html_e('Back to Shortlinks', 'kap-shortlink'); ?></a></p>
             
             <!-- Stats Summary -->
             <div class="stats-summary">
                 <div class="stats-box">
-                    <h3><?php echo $wpdb->get_var("SELECT COUNT(*) FROM $table_name WHERE status = 1"); ?></h3>
-                    <p><?php _e('Total Shortlinks', 'kap-shortlink'); ?></p>
+                    <h3><?php echo esc_html($wpdb->get_var("SELECT COUNT(*) FROM $table_name WHERE status = 1")); ?></h3>
+                    <p><?php esc_html_e('Total Shortlinks', 'kap-shortlink'); ?></p>
                 </div>
                 <div class="stats-box">
-                    <h3><?php echo $total_clicks; ?></h3>
-                    <p><?php _e('Total Clicks', 'kap-shortlink'); ?></p>
+                    <h3><?php echo esc_html($total_clicks); ?></h3>
+                    <p><?php esc_html_e('Total Clicks', 'kap-shortlink'); ?></p>
                 </div>
                 <div class="stats-box">
-                    <h3><?php echo $unique_clicks; ?></h3>
-                    <p><?php _e('Unique Clicks', 'kap-shortlink'); ?></p>
+                    <h3><?php echo esc_html($unique_clicks); ?></h3>
+                    <p><?php esc_html_e('Unique Clicks', 'kap-shortlink'); ?></p>
                 </div>
                 <div class="stats-box">
                     <h3><?php echo esc_url($shortlink->target_url); ?></h3>
-                    <p><?php _e('Target URL', 'kap-shortlink'); ?></p>
+                    <p><?php esc_html_e('Target URL', 'kap-shortlink'); ?></p>
                 </div>
             </div>
             
             <!-- Filters -->
             <div class="analytics-filters">
-                <h2><?php _e('Filters', 'kap-shortlink'); ?></h2>
+                <h2><?php esc_html_e('Filters', 'kap-shortlink'); ?></h2>
                 <form id="analytics-filters-form">
                     <table class="form-table">
                         <tr>
-                            <th scope="row"><?php _e('Date Range', 'kap-shortlink'); ?></th>
-                            <td>
-                                <input type="date" id="start_date" name="start_date" />
-                                <input type="date" id="end_date" name="end_date" />
-                            </td>
-                        </tr>
-                    </table>
-                    <p class="submit">
-                        <input type="button" id="apply-filters" class="button button-primary" value="<?php _e('Apply Filters', 'kap-shortlink'); ?>" />
-                        <input type="button" id="export-data" class="button button-secondary" value="<?php _e('Export Data', 'kap-shortlink'); ?>" />
-                    </p>
-                </form>
-            </div>
+                                <th scope="row"><?php esc_html_e('Date Range', 'kap-shortlink'); ?></th>
+                                <td>
+                                    <input type="date" id="start_date" name="start_date" />
+                                    <input type="date" id="end_date" name="end_date" />
+                                </td>
+                            </tr>
+                        </table>
+                        <p class="submit">
+                            <input type="button" id="apply-filters" class="button button-primary" value="<?php esc_attr_e('Apply Filters', 'kap-shortlink'); ?>" />
+                            <input type="button" id="export-data" class="button button-secondary" value="<?php esc_attr_e('Export Data', 'kap-shortlink'); ?>" />
+                        </p>
+                    </form>
+                </div>
             
             <!-- Charts Section -->
             <div class="analytics-charts">
-                <h2><?php _e('Click Distribution', 'kap-shortlink'); ?></h2>
+                <h2><?php esc_html_e('Click Distribution', 'kap-shortlink'); ?></h2>
                 <div class="chart-container">
                     <div id="platform-chart" style="width: 100%; height: 400px;"></div>
                 </div>
@@ -1352,23 +1369,23 @@ class Kap_Shortlink_Admin {
             
             <!-- Clicks Log -->
             <div class="clicks-log">
-                <h2><?php _e('Clicks Log', 'kap-shortlink'); ?></h2>
+                <h2><?php esc_html_e('Clicks Log', 'kap-shortlink'); ?></h2>
                 <div id="clicks-table-container">
                     <table class="wp-list-table widefat fixed striped" id="clicks-table">
                         <thead>
                             <tr>
-                                <th><?php _e('Time', 'kap-shortlink'); ?></th>
-                                <th><?php _e('IP Address', 'kap-shortlink'); ?></th>
-                                <th><?php _e('Referrer', 'kap-shortlink'); ?></th>
-                                <th><?php _e('Platform', 'kap-shortlink'); ?></th>
-                                <th><?php _e('OS', 'kap-shortlink'); ?></th>
-                                <th><?php _e('Browser', 'kap-shortlink'); ?></th>
-                                <th><?php _e('UTM Source', 'kap-shortlink'); ?></th>
+                                <th><?php esc_html_e('Time', 'kap-shortlink'); ?></th>
+                                <th><?php esc_html_e('IP Address', 'kap-shortlink'); ?></th>
+                                <th><?php esc_html_e('Referrer', 'kap-shortlink'); ?></th>
+                                <th><?php esc_html_e('Platform', 'kap-shortlink'); ?></th>
+                                <th><?php esc_html_e('OS', 'kap-shortlink'); ?></th>
+                                <th><?php esc_html_e('Browser', 'kap-shortlink'); ?></th>
+                                <th><?php esc_html_e('UTM Source', 'kap-shortlink'); ?></th>
                             </tr>
                         </thead>
                         <tbody id="clicks-table-body">
                             <tr>
-                                <td colspan="7"><?php _e('Loading data...', 'kap-shortlink'); ?></td>
+                                <td colspan="7"><?php esc_html_e('No click data found.', 'kap-shortlink'); ?></td>
                             </tr>
                         </tbody>
                     </table>
@@ -1528,7 +1545,7 @@ class Kap_Shortlink_Admin {
                             tbody.append(row);
                         });
                     } else {
-                        tbody.append('<tr><td colspan="7"><?php _e('No click data found.', 'kap-shortlink'); ?></td></tr>');
+                        tbody.append('<tr><td colspan="7"><?php esc_html_e('No click data found.', 'kap-shortlink'); ?></td></tr>');
                     }
                 }
                 
@@ -1544,17 +1561,17 @@ class Kap_Shortlink_Admin {
                     
                     // Previous button
                     if (currentPage > 1) {
-                        pagination += '<a class="prev-page button" href="#" data-page="' + (currentPage - 1) + '"><?php _e('Previous', 'kap-shortlink'); ?></a> ';
+                        pagination += '<a class="prev-page button" href="#" data-page="' + (currentPage - 1) + '"><?php esc_html_e('Previous', 'kap-shortlink'); ?></a> ';
                     }
                     
                     // Page numbers
                     pagination += '<span class="paging-input">';
-                    pagination += '<span class="total-pages"><?php _e('Page', 'kap-shortlink'); ?> ' + currentPage + ' <?php _e('of', 'kap-shortlink'); ?> ' + totalPages + '</span>';
+                    pagination += '<span class="total-pages"><?php esc_html_e('Page', 'kap-shortlink'); ?> ' + currentPage + ' <?php esc_html_e('of', 'kap-shortlink'); ?> ' + totalPages + '</span>';
                     pagination += '</span> ';
                     
                     // Next button
                     if (currentPage < totalPages) {
-                        pagination += '<a class="next-page button" href="#" data-page="' + (currentPage + 1) + '"><?php _e('Next', 'kap-shortlink'); ?></a>';
+                        pagination += '<a class="next-page button" href="#" data-page="' + (currentPage + 1) + '"><?php esc_html_e('Next', 'kap-shortlink'); ?></a>';
                     }
                     
                     pagination += '</div></div>';
@@ -1718,8 +1735,7 @@ class Kap_Shortlink_Admin {
         $query .= " ORDER BY clicked_at DESC";
         
         // Prepare the query
-        $prepared_query = $wpdb->prepare($query, $params);
-        $click_data = $wpdb->get_results($prepared_query);
+        $click_data = $wpdb->get_results($wpdb->prepare($query, $params));
         
         // Create CSV content
         $csv_content = "Time,IP Address,Referrer,Platform,OS,Browser,UTM Source,UTM Medium,UTM Campaign\n";

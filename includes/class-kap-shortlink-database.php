@@ -101,22 +101,23 @@ class Kap_Shortlink_Database {
         
         // Add indexes separately to ensure they are created properly
         $indexes_sql = array(
-            "ALTER TABLE $clicks_table_name ADD KEY shortlink_id (shortlink_id);",
-            "ALTER TABLE $clicks_table_name ADD KEY ip_address (ip_address);",
-            "ALTER TABLE $clicks_table_name ADD KEY clicked_at (clicked_at);",
-            "ALTER TABLE $clicks_table_name ADD KEY country_code (country_code);",
-            "ALTER TABLE $clicks_table_name ADD KEY platform (platform);",
-            "ALTER TABLE $clicks_table_name ADD KEY os (os);",
-            "ALTER TABLE $clicks_table_name ADD KEY browser (browser);"
+            "ALTER TABLE %s ADD KEY shortlink_id (shortlink_id);",
+            "ALTER TABLE %s ADD KEY ip_address (ip_address);",
+            "ALTER TABLE %s ADD KEY clicked_at (clicked_at);",
+            "ALTER TABLE %s ADD KEY country_code (country_code);",
+            "ALTER TABLE %s ADD KEY platform (platform);",
+            "ALTER TABLE %s ADD KEY os (os);",
+            "ALTER TABLE %s ADD KEY browser (browser);"
         );
         
-        foreach ($indexes_sql as $sql) {
+        foreach ($indexes_sql as $sql_template) {
             // Only add index if it doesn't exist already
-            $index_name = $this->extract_index_name($sql);
-            $existing_indexes = $wpdb->get_results("SHOW INDEX FROM $clicks_table_name", 'ARRAY_A');
+            $index_name = $this->extract_index_name_from_template($sql_template);
+            $existing_indexes = $wpdb->get_results($wpdb->prepare("SHOW INDEX FROM %s", $clicks_table_name), 'ARRAY_A');
             $existing_index_names = array_column($existing_indexes, 'Key_name');
             
             if (!in_array($index_name, $existing_index_names)) {
+                $sql = sprintf($sql_template, $wpdb->esc_like($clicks_table_name));
                 $wpdb->query($sql);
             }
         }
@@ -135,6 +136,15 @@ class Kap_Shortlink_Database {
     }
     
     /**
+     * Extract index name from ALTER TABLE template
+     */
+    private function extract_index_name_from_template($template) {
+        // Extract the index name from the template by replacing placeholder and using the same logic
+        $sql = sprintf($template, 'dummy_table');
+        return $this->extract_index_name($sql);
+    }
+    
+    /**
      * Check if tables exist and create them if they don't
      */
     public function ensure_tables_exist() {
@@ -150,7 +160,7 @@ class Kap_Shortlink_Database {
         $missing_tables = array();
         
         foreach ($tables as $table) {
-            if ($wpdb->get_var("SHOW TABLES LIKE '$table'") !== $table) {
+            if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $table)) !== $table) {
                 $missing_tables[] = $table;
             }
         }

@@ -45,7 +45,7 @@ class Kap_Shortlink_Core {
         $random_string = '';
         
         for ($i = 0; $i < $length; $i++) {
-            $random_string .= $characters[rand(0, strlen($characters) - 1)];
+            $random_string .= $characters[wp_rand(0, strlen($characters) - 1)];
         }
         
         return $random_string;
